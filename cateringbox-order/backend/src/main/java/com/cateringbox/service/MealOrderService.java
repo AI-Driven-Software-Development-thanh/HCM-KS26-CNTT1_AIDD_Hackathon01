@@ -1,6 +1,7 @@
 package com.cateringbox.service;
 
 import com.cateringbox.dto.CreateOrderRequest;
+import com.cateringbox.dto.DailyReportResponse;
 import com.cateringbox.exception.ApiException;
 import com.cateringbox.model.MealOrder;
 import com.cateringbox.model.MenuItem;
@@ -24,6 +25,8 @@ public class MealOrderService {
   public static final int MAX_MODIFY_COUNT = 2;
   public static final int MAX_ADDED_BOXES = 30;
   public static final int FULL_PRICE_ADDED_BOXES = 10;
+  public static final int MAX_SERVICE_FEE = 150_000;
+  public static final int LATE_FEE_WAIVER_MINUTES = 30;
   private static final List<OrderStatus> HOLDING_STATUSES =
       List.of(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.DELIVERED);
 
@@ -210,5 +213,73 @@ public class MealOrderService {
 
     List<QuantityChangeLog> history = quantityChangeLogRepository.findByOrderIdOrderByIdAsc(orderId);
     return Map.of("order", saved, "fee", fee, "history", history);
+  }
+
+  public static int calculateServiceFee(long subtotal, int lateMinutes) {
+    if (lateMinutes >= LATE_FEE_WAIVER_MINUTES) {
+      return 0;
+    }
+    long thousands = (subtotal * 5L + 99_999L) / 100_000L;
+    return (int) Math.min(MAX_SERVICE_FEE, thousands * 1000L);
+  }
+
+  public static int calculateVatAmount(long subtotal, int serviceFee) {
+    long vatThousands = ((subtotal + serviceFee) * 8L + 50_000L) / 100_000L;
+    return (int) (vatThousands * 1000L);
+  }
+
+  public static int calculateFillRatePercent(int deliveredBoxes, int totalDailyLimit) {
+    if (totalDailyLimit <= 0) {
+      return 0;
+    }
+    return (int) ((deliveredBoxes * 100L * 2L + totalDailyLimit) / (2L * totalDailyLimit));
+  }
+
+  @Transactional
+  public MealOrder deliverOrder(Long orderId, Integer rawLateMinutes) {
+    int lateMinutes = (rawLateMinutes == null) ? 0 : rawLateMinutes;
+    if (lateMinutes < 0) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "lateMinutes must be a whole number >= 0");
+    }
+    MealOrder order = findOrder(orderId);
+    if (order.getStatus() != OrderStatus.CONFIRMED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only CONFIRMED orders can be delivered");
+    }
+    LocalDate today = getToday();
+    if (!order.getDeliveryDate().equals(today)) {
+      throw new ApiException(HttpStatus.CONFLICT, "Order can only be delivered on its delivery date");
+    }
+
+    long subtotal = (long) order.getBaseAmount() + order.getAddedAmount();
+    int serviceFee = calculateServiceFee(subtotal, lateMinutes);
+    int vatAmount = calculateVatAmount(subtotal, serviceFee);
+    int totalAmount = (int) (subtotal + serviceFee + vatAmount);
+
+    order.setLateMinutes(lateMinutes);
+    order.setServiceFee(serviceFee);
+    order.setVatAmount(vatAmount);
+    order.setTotalAmount(totalAmount);
+    order.setStatus(OrderStatus.DELIVERED);
+    order.setDeliveredDate(today);
+    return mealOrderRepository.save(order);
+  }
+
+  public DailyReportResponse getDailyReport(String dateStr) {
+    LocalDate date = parseStrictDate(dateStr, "date");
+    List<MealOrder> deliveredOrders =
+        mealOrderRepository.findByDeliveryDateAndStatusOrderByIdAsc(date, OrderStatus.DELIVERED);
+    int deliveredOrderCount = deliveredOrders.size();
+    int totalDeliveredBoxes = deliveredOrders.stream().mapToInt(MealOrder::getQuantity).sum();
+    long totalRevenue = deliveredOrders.stream().mapToLong(MealOrder::getTotalAmount).sum();
+    int totalDailyLimit =
+        menuItemRepository.findAllByOrderByIdAsc().stream().mapToInt(MenuItem::getDailyLimit).sum();
+    int fillRatePercent = calculateFillRatePercent(totalDeliveredBoxes, totalDailyLimit);
+    return new DailyReportResponse(
+        date.toString(),
+        deliveredOrderCount,
+        totalDeliveredBoxes,
+        totalDailyLimit,
+        fillRatePercent,
+        totalRevenue);
   }
 }
