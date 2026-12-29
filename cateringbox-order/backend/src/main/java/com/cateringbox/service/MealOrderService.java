@@ -5,31 +5,41 @@ import com.cateringbox.exception.ApiException;
 import com.cateringbox.model.MealOrder;
 import com.cateringbox.model.MenuItem;
 import com.cateringbox.model.OrderStatus;
+import com.cateringbox.model.QuantityChangeLog;
 import com.cateringbox.repository.MealOrderRepository;
 import com.cateringbox.repository.MenuItemRepository;
+import com.cateringbox.repository.QuantityChangeLogRepository;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MealOrderService {
   public static final int MIN_ORDER_QUANTITY = 5;
+  public static final int MAX_MODIFY_COUNT = 2;
+  public static final int MAX_ADDED_BOXES = 30;
+  public static final int FULL_PRICE_ADDED_BOXES = 10;
   private static final List<OrderStatus> HOLDING_STATUSES =
       List.of(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.DELIVERED);
 
   private final MealOrderRepository mealOrderRepository;
   private final MenuItemRepository menuItemRepository;
+  private final QuantityChangeLogRepository quantityChangeLogRepository;
   private final String configuredToday;
 
   public MealOrderService(
       MealOrderRepository mealOrderRepository,
       MenuItemRepository menuItemRepository,
+      QuantityChangeLogRepository quantityChangeLogRepository,
       @Value("${cateringbox.today:2026-12-16}") String configuredToday) {
     this.mealOrderRepository = mealOrderRepository;
     this.menuItemRepository = menuItemRepository;
+    this.quantityChangeLogRepository = quantityChangeLogRepository;
     this.configuredToday = configuredToday;
   }
 
@@ -135,5 +145,70 @@ public class MealOrderService {
     }
     order.setStatus(OrderStatus.CONFIRMED);
     return mealOrderRepository.save(order);
+  }
+
+  public static int calculateAddedFee(int unitPrice, int addedBoxes) {
+    long fullPriceBoxes = Math.min(addedBoxes, FULL_PRICE_ADDED_BOXES);
+    long discountedBoxes = Math.max(addedBoxes - FULL_PRICE_ADDED_BOXES, 0);
+    long discountedFee = (discountedBoxes * unitPrice * 90L + 50L) / 100L;
+    return (int) (fullPriceBoxes * unitPrice + discountedFee);
+  }
+
+  public Map<String, Object> getOrderDetail(Long orderId) {
+    MealOrder order = findOrder(orderId);
+    List<QuantityChangeLog> history = quantityChangeLogRepository.findByOrderIdOrderByIdAsc(orderId);
+    return Map.of("order", order, "history", history);
+  }
+
+  @Transactional
+  public Map<String, Object> changeQuantity(Long orderId, Integer newQuantity) {
+    if (newQuantity == null) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "newQuantity is required");
+    }
+    MealOrder order = findOrder(orderId);
+    if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.CONFIRMED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only PENDING or CONFIRMED orders can be changed");
+    }
+    int oldQuantity = order.getQuantity();
+    if (newQuantity <= oldQuantity) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "newQuantity must be greater than the current quantity");
+    }
+    int addedBoxes = newQuantity - oldQuantity;
+    if (addedBoxes > MAX_ADDED_BOXES) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "One change adds at most 30 boxes");
+    }
+    LocalDate today = getToday();
+    if (!order.getDeliveryDate().isAfter(today)) {
+      throw new ApiException(HttpStatus.CONFLICT, "Cannot increase quantity on or after delivery date");
+    }
+    if (!order.getDeliveryDate().isAfter(today.plusDays(1))) {
+      throw new ApiException(
+          HttpStatus.CONFLICT,
+          "Cannot increase quantity after kitchen cutoff for tomorrow's delivery");
+    }
+    if (order.getModifyCount() >= MAX_MODIFY_COUNT) {
+      throw new ApiException(HttpStatus.CONFLICT, "Maximum change limit (2) reached");
+    }
+    if (addedBoxes > remainingBoxes(order.getMenuItem(), order.getDeliveryDate())) {
+      throw new ApiException(HttpStatus.CONFLICT, "Not enough boxes left for this menu item on that day");
+    }
+
+    int fee = calculateAddedFee(order.getUnitPrice(), addedBoxes);
+    order.setQuantity(newQuantity);
+    order.setModifyCount(order.getModifyCount() + 1);
+    order.setAddedAmount(order.getAddedAmount() + fee);
+    MealOrder saved = mealOrderRepository.save(order);
+
+    QuantityChangeLog log = new QuantityChangeLog();
+    log.setOrderId(orderId);
+    log.setOldQuantity(oldQuantity);
+    log.setNewQuantity(newQuantity);
+    log.setAddedBoxes(addedBoxes);
+    log.setFee(fee);
+    log.setCreatedAt(today);
+    quantityChangeLogRepository.save(log);
+
+    List<QuantityChangeLog> history = quantityChangeLogRepository.findByOrderIdOrderByIdAsc(orderId);
+    return Map.of("order", saved, "fee", fee, "history", history);
   }
 }
