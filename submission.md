@@ -230,43 +230,47 @@ Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `g
 
 ```text
 === git log --oneline ===
-03d8b93 (HEAD -> main) feat: thêm giao đơn tính phí dịch vụ VAT, quy tắc chốt bếp và báo cáo ngày (mục 4.3)
+5c7d7e1 (HEAD -> main) style: nâng cấp giao diện và trải nghiệm người dùng (UI/UX) cho ứng dụng React
+8a1a155 docs: hoàn thiện phiếu nộp bài, phản biện sample-agent.diff và bằng chứng chạy thật
+03d8b93 feat: thêm giao đơn tính phí dịch vụ VAT, quy tắc chốt bếp và báo cáo ngày (mục 4.3)
 c4e61f0 feat: thêm tăng số suất có tính phí và lưu lịch sử tăng suất (mục 4.2)
 da4944c feat: sửa lỗi tạo đơn vượt suất, thêm lọc ngày giao và xác nhận đơn (mục 4.1)
 35528b9 docs: thêm quy ước dự án, đặc tả nghiệp vụ và kế hoạch triển khai
-54f7f32 (origin/main) chore: initial starter-kit
-(Sau đó có thêm 1 commit hoàn thiện submission.md này.)
+54f7f32 chore: initial starter-kit
+(Sau đó có thêm 1 commit cập nhật mục 6 này trong submission.md.)
 
-=== git diff --stat 54f7f32 03d8b93 ===
- .../controller/MealOrderController.java            |  34 ++-
- .../cateringbox/controller/ReportController.java   |  23 ++
- .../com/cateringbox/dto/ChangeQuantityRequest.java |   8 +
- .../com/cateringbox/dto/DailyReportResponse.java   |  10 +
- .../com/cateringbox/dto/DeliverOrderRequest.java   |   8 +
- .../com/cateringbox/model/QuantityChangeLog.java   |  51 +++++
- .../repository/MealOrderRepository.java            |   9 +
- .../repository/QuantityChangeLogRepository.java    |   9 +
- .../com/cateringbox/service/MealOrderService.java  | 190 +++++++++++++++-
- .../src/main/resources/application.properties      |   2 +
- .../service/MealOrderServiceCalculationTest.java   |  40 ++++
- cateringbox-order/frontend/index.html              |   1 +
- cateringbox-order/frontend/src/App.jsx             | 243 ++++++++++++++++++++-
- cateringbox-order/frontend/src/api/ordersApi.js    |  41 +++-
- docs/conventions.md                                |  32 +++
- docs/plan.md                                       |  38 ++++
- docs/spec.md                                       |  91 ++++++++
- 17 files changed, 822 insertions(+), 8 deletions(-)
+=== git diff --stat 54f7f32 5c7d7e1 ===
+ .../controller/MealOrderController.java            |   34 +-
+ .../cateringbox/controller/ReportController.java   |   23 +
+ .../com/cateringbox/dto/ChangeQuantityRequest.java |    8 +
+ .../com/cateringbox/dto/DailyReportResponse.java   |   10 +
+ .../com/cateringbox/dto/DeliverOrderRequest.java   |    8 +
+ .../com/cateringbox/model/QuantityChangeLog.java   |   51 +
+ .../repository/MealOrderRepository.java            |    9 +
+ .../repository/QuantityChangeLogRepository.java    |    9 +
+ .../com/cateringbox/service/MealOrderService.java  |  190 +++-
+ .../src/main/resources/application.properties      |    2 +
+ .../service/MealOrderServiceCalculationTest.java   |   40 +
+ cateringbox-order/frontend/index.html              |    1 +
+ cateringbox-order/frontend/src/App.jsx             | 1178 ++++++++++++++++++--
+ cateringbox-order/frontend/src/api/ordersApi.js    |   41 +-
+ cateringbox-order/frontend/src/styles.css          |  971 +++++++++++++++-
+ docs/conventions.md                                |   32 +
+ docs/plan.md                                       |   38 +
+ docs/spec.md                                       |   91 ++
+ submission.md                                      |  226 +++-
+ 19 files changed, 2835 insertions(+), 127 deletions(-)
 
 === npm run build (trong cateringbox-order/frontend/) ===
 > cateringbox-frontend@1.0.0 build
 > vite build
 
 vite v5.4.21 building for production...
-transforming (1) index.htmltransforming (23) node_modules/react-dom/index.js✓ 32 modules transformed.
+transforming (1) index.htmltransforming (22) node_modules/react-dom/index.js✓ 32 modules transformed.
 rendering chunks (1)...computing gzip size (0)...computing gzip size (1)...computing gzip size (2)...computing gzip size (3)...dist/index.html                   0.73 kB │ gzip:  0.47 kB
-dist/assets/index-D5ARogeF.css    0.97 kB │ gzip:  0.47 kB
-dist/assets/index-BnjBd4_j.js   151.85 kB │ gzip: 48.56 kB
-✓ built in 307ms
+dist/assets/index-q1X4I819.css   14.30 kB │ gzip:  3.33 kB
+dist/assets/index-D-Zzw1f-.js   169.09 kB │ gzip: 52.58 kB
+✓ built in 332ms
 
 === git status (sau khi commit submission.md) ===
 On branch main
@@ -274,5 +278,5 @@ Your branch is up to date with 'origin/main'.
 nothing to commit, working tree clean
 
 Nhận xét phạm vi sửa:
-Không có tệp nào bị sửa ngoài phạm vi đề bài; chỉ bổ sung tài liệu trong docs/, mã nguồn và unit test trong cateringbox-order/backend/, giao diện trong cateringbox-order/frontend/ (kèm favicon SVG nội tuyến để Console đạt 0 lỗi đỏ) và cập nhật submission.md. Hai tệp gốc sample-agent.diff và cateringbox-order/database/init.sql hoàn toàn nguyên trạng; không commit .env, backend/build/, backend/.gradle/ hay frontend/node_modules/.
+Không có tệp nào bị sửa ngoài phạm vi đề bài; chỉ bổ sung tài liệu trong docs/, mã nguồn và unit test trong cateringbox-order/backend/, giao diện nâng cấp UI/UX trong cateringbox-order/frontend/ (không thêm thư viện ngoài, Console đạt 0 lỗi đỏ, 0 cảnh báo, 0 issue form-field) và cập nhật submission.md. Hai tệp gốc sample-agent.diff và cateringbox-order/database/init.sql hoàn toàn nguyên trạng; không commit .env, backend/build/, backend/.gradle/ hay frontend/node_modules/.
 ```
